@@ -3,6 +3,7 @@ import { ArrowUpRight, Fuel, Gauge, MessageSquare, Settings2, Users } from 'luci
 import { useBooking } from '../../context/BookingContext';
 import { Vehicle } from '../../types/rental';
 import { formatCurrencyINR } from '../../utils/booking';
+import { VehicleStudioImage } from './VehicleStudioImage';
 
 interface VehicleCardProps {
   vehicle: Vehicle;
@@ -22,20 +23,13 @@ export function VehicleCard({ vehicle }: VehicleCardProps) {
       {/* Vehicle Studio Visual */}
       <Link
         to={`/fleet/${vehicle.slug}`}
-        className="relative h-52 bg-[#0B0C0F] overflow-hidden flex items-center justify-center p-5"
+        className="relative h-52 bg-[#0B0C0F] overflow-hidden block"
       >
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'radial-gradient(ellipse 80% 70% at 50% 60%, rgba(244,242,237,0.92) 0%, rgba(214,180,108,0.14) 55%, rgba(11,12,15,0.95) 100%)',
-          }}
-        />
-        <img
+        <VehicleStudioImage
           src={vehicle.image}
           alt={vehicle.name}
-          loading="lazy"
-          className="relative z-10 w-full h-full object-contain group-hover:scale-105 transition-transform duration-500 drop-shadow-[0_12px_20px_rgba(0,0,0,0.45)]"
+          className="w-full h-full p-5"
+          imgClassName="group-hover:scale-105 transition-transform duration-500"
         />
 
         <span className="absolute top-3.5 left-3.5 z-20 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#07080A]/85 text-[#E8D5A3] border border-[#D6B46C]/35 backdrop-blur">
@@ -52,21 +46,14 @@ export function VehicleCard({ vehicle }: VehicleCardProps) {
 
       {/* Card Body */}
       <div className="p-5 flex-1 flex flex-col">
-        <div className="flex items-start justify-between gap-2 mb-3">
-          <div>
-            <Link
-              to={`/fleet/${vehicle.slug}`}
-              className="font-display text-lg font-semibold text-[#F4F2ED] group-hover:text-[#E8D5A3] transition-colors"
-            >
-              {vehicle.name}
-            </Link>
-            <p className="text-xs text-[#9A9FA8] mt-0.5">{vehicle.bodyType}</p>
-          </div>
-          {vehicle.isSampleListing && (
-            <span className="text-[10px] px-2 py-0.5 rounded bg-[#191C22] text-[#9A9FA8] border border-[#262A33] shrink-0">
-              Sample Tariff
-            </span>
-          )}
+        <div className="mb-3">
+          <Link
+            to={`/fleet/${vehicle.slug}`}
+            className="font-display text-lg font-semibold text-[#F4F2ED] group-hover:text-[#E8D5A3] transition-colors"
+          >
+            {vehicle.name}
+          </Link>
+          <p className="text-xs text-[#9A9FA8] mt-0.5">{vehicle.bodyType}</p>
         </div>
 
         {/* Technical Specs Grid */}

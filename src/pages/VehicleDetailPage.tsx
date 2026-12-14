@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   Briefcase,
@@ -9,12 +10,15 @@ import {
   Fuel,
   Gauge,
   Info,
+  Maximize2,
   MessageCircle,
   MessageSquare,
   Settings2,
   Users,
+  X,
 } from 'lucide-react';
 import { VehicleCard } from '../components/fleet/VehicleCard';
+import { VehicleStudioImage } from '../components/fleet/VehicleStudioImage';
 import { SITE_CONFIG } from '../config/site';
 import { useBooking } from '../context/BookingContext';
 import { FLEET_VEHICLES } from '../data/fleet';
@@ -30,13 +34,67 @@ export function VehicleDetailPage() {
   const { query, openEnquiry } = useBooking();
 
   const [activeIdx, setActiveIdx] = useState(0);
-  const [imgSrcOverrides, setImgSrcOverrides] = useState<Record<number, string>>({});
+  const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   useEffect(() => {
     setActiveIdx(0);
-    setImgSrcOverrides({});
+    setFailedUrls(new Set());
+    setLightboxOpen(false);
     window.scrollTo(0, 0);
   }, [slug]);
+
+  const rawGallery = useMemo(() => {
+    if (!vehicle) return [];
+    return vehicle.gallery.length > 0
+      ? vehicle.gallery
+      : [{ url: vehicle.image, label: 'Exterior' }];
+  }, [vehicle]);
+
+  // Filter out external gallery angles that failed to load offline (always keep local primary photo)
+  const gallery = useMemo(() => {
+    if (!vehicle) return [];
+    const filtered = rawGallery.filter(
+      (item, idx) => idx === 0 || !failedUrls.has(item.url)
+    );
+    return filtered.length > 0 ? filtered : [{ url: vehicle.image, label: 'Exterior' }];
+  }, [rawGallery, failedUrls, vehicle]);
+
+  const safeIdx = Math.min(activeIdx, Math.max(0, gallery.length - 1));
+
+  const handleMarkFailed = useCallback((url: string) => {
+    setFailedUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  }, []);
+
+  const goPrev = useCallback(() => {
+    if (gallery.length <= 1) return;
+    setActiveIdx((i) => (i - 1 + gallery.length) % gallery.length);
+  }, [gallery.length]);
+
+  const goNext = useCallback(() => {
+    if (gallery.length <= 1) return;
+    setActiveIdx((i) => (i + 1) % gallery.length);
+  }, [gallery.length]);
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+      else if (e.key === 'ArrowLeft') goPrev();
+      else if (e.key === 'ArrowRight') goNext();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [lightboxOpen, goPrev, goNext]);
 
   if (!vehicle) {
     return (
@@ -58,8 +116,7 @@ export function VehicleDetailPage() {
     );
   }
 
-  const gallery = vehicle.gallery.length > 0 ? vehicle.gallery : [{ url: vehicle.image, label: 'Exterior' }];
-  const currentImg = imgSrcOverrides[activeIdx] || gallery[activeIdx]?.url || vehicle.image;
+  const currentItem = gallery[safeIdx] || { url: vehicle.image, label: 'Exterior' };
   const duration = calculateTripDuration(query);
   const baseEstimate = duration.isValid ? vehicle.dailyRate * duration.billableDays : vehicle.dailyRate;
   const whatsappUrl = buildWhatsAppEnquiryUrl({ vehicle, query });
@@ -67,12 +124,6 @@ export function VehicleDetailPage() {
   const relatedVehicles = FLEET_VEHICLES.filter(
     (v) => v.id !== vehicle.id && v.category === vehicle.category
   ).slice(0, 3);
-
-  const handleImageError = (idx: number, fallbackUrl?: string) => {
-    if (fallbackUrl && imgSrcOverrides[idx] !== fallbackUrl) {
-      setImgSrcOverrides((prev) => ({ ...prev, [idx]: fallbackUrl }));
-    }
-  };
 
   return (
     <main className="pt-28 pb-24 bg-[#07080A] min-h-screen">
@@ -96,27 +147,34 @@ export function VehicleDetailPage() {
         <div className="grid lg:grid-cols-12 gap-10 items-start">
           {/* Left: Gallery Showcase */}
           <div className="lg:col-span-7 space-y-4">
-            <div className="relative h-72 sm:h-[420px] rounded-2xl bg-[#111317] border border-[#262A33] overflow-hidden flex items-center justify-center p-6">
-              <div
-                className="absolute inset-0 pointer-events-none"
-                style={{
-                  background:
-                    'radial-gradient(ellipse 80% 70% at 50% 58%, rgba(244,242,237,0.92) 0%, rgba(214,180,108,0.12) 58%, rgba(11,12,15,0.96) 100%)',
-                }}
-              />
-              <img
-                src={currentImg}
-                alt={`${vehicle.name} — ${gallery[activeIdx]?.label || 'View'}`}
-                onError={() => handleImageError(activeIdx, gallery[activeIdx]?.fallbackUrl || vehicle.image)}
-                className="relative z-10 max-h-full max-w-full object-contain drop-shadow-[0_16px_28px_rgba(0,0,0,0.45)]"
-              />
+            <div className="group relative h-72 sm:h-[420px] rounded-2xl bg-[#111317] border border-[#262A33] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label="Open fullscreen vehicle gallery"
+                className="w-full h-full block cursor-zoom-in"
+              >
+                <VehicleStudioImage
+                  src={currentItem.url}
+                  fallbackSrc={vehicle.image}
+                  alt={`${vehicle.name} — ${currentItem.label}`}
+                  loading="eager"
+                  onLoadFailed={() => {
+                    if (currentItem.url !== vehicle.image) {
+                      handleMarkFailed(currentItem.url);
+                    }
+                  }}
+                  className="w-full h-full p-6 sm:p-8"
+                  imgClassName="transition-transform duration-500 group-hover:scale-[1.03]"
+                />
+              </button>
 
               {gallery.length > 1 && (
                 <>
                   <button
                     type="button"
                     aria-label="Previous photo"
-                    onClick={() => setActiveIdx((i) => (i - 1 + gallery.length) % gallery.length)}
+                    onClick={goPrev}
                     className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#07080A]/80 hover:bg-[#D6B46C] text-[#F4F2ED] hover:text-[#07080A] border border-[#262A33] flex items-center justify-center transition-colors"
                   >
                     <ChevronLeft className="w-5 h-5" />
@@ -124,7 +182,7 @@ export function VehicleDetailPage() {
                   <button
                     type="button"
                     aria-label="Next photo"
-                    onClick={() => setActiveIdx((i) => (i + 1) % gallery.length)}
+                    onClick={goNext}
                     className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-[#07080A]/80 hover:bg-[#D6B46C] text-[#F4F2ED] hover:text-[#07080A] border border-[#262A33] flex items-center justify-center transition-colors"
                   >
                     <ChevronRight className="w-5 h-5" />
@@ -133,29 +191,39 @@ export function VehicleDetailPage() {
               )}
 
               <div className="absolute bottom-3 left-4 z-20 px-3 py-1 rounded-full bg-[#07080A]/80 border border-[#262A33] text-xs text-[#E8D5A3]">
-                {gallery[activeIdx]?.label}
+                {currentItem.label}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label="Zoom vehicle photo"
+                className="absolute bottom-3 right-4 z-20 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#07080A]/80 hover:bg-[#D6B46C] text-[#F4F2ED] hover:text-[#07080A] border border-[#262A33] text-xs font-medium transition-colors"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Zoom</span>
+              </button>
             </div>
 
-            {/* Thumbnails */}
+            {/* Thumbnails (automatically omits failed external images) */}
             {gallery.length > 1 && (
               <div className="flex gap-3 overflow-x-auto pb-1">
                 {gallery.map((item, idx) => (
                   <button
-                    key={item.label}
+                    key={item.url}
                     type="button"
                     onClick={() => setActiveIdx(idx)}
                     className={`shrink-0 w-24 h-16 rounded-xl overflow-hidden border transition-all bg-[#111317] p-1.5 ${
-                      idx === activeIdx
+                      idx === safeIdx
                         ? 'border-[#D6B46C] ring-1 ring-[#D6B46C]/40'
-                        : 'border-[#262A33] opacity-65 hover:opacity-100'
+                        : 'border-[#262A33] opacity-70 hover:opacity-100'
                     }`}
                   >
                     <img
-                      src={imgSrcOverrides[idx] || item.url}
+                      src={item.url}
                       alt={item.label}
-                      onError={() => handleImageError(idx, item.fallbackUrl || vehicle.image)}
-                      className="w-full h-full object-contain"
+                      onError={() => handleMarkFailed(item.url)}
+                      className="w-full h-full object-contain rounded"
                     />
                   </button>
                 ))}
@@ -295,6 +363,108 @@ export function VehicleDetailPage() {
           </section>
         )}
       </div>
+
+      {/* Fullscreen Lightbox */}
+      <AnimatePresence>
+        {lightboxOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${vehicle.name} photo gallery`}
+            className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-md flex flex-col"
+            onClick={() => setLightboxOpen(false)}
+          >
+            {/* Top Bar */}
+            <div
+              className="flex items-center justify-between px-5 sm:px-8 py-4 border-b border-white/10"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div>
+                <h2 className="font-display text-lg font-semibold text-[#F4F2ED]">
+                  {vehicle.name}
+                </h2>
+                <p className="text-xs text-[#9A9FA8]">
+                  {currentItem.label} · {safeIdx + 1} / {gallery.length}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(false)}
+                aria-label="Close fullscreen gallery"
+                className="p-2 rounded-xl bg-[#111317] border border-[#262A33] text-[#F4F2ED] hover:border-[#D6B46C] transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Center Image */}
+            <div
+              className="flex-1 relative flex items-center justify-center p-6 sm:p-12 min-h-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {gallery.length > 1 && (
+                <button
+                  type="button"
+                  aria-label="Previous image"
+                  onClick={goPrev}
+                  className="absolute left-4 sm:left-8 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#111317] hover:bg-[#D6B46C] text-[#F4F2ED] hover:text-[#07080A] border border-[#262A33] flex items-center justify-center transition-colors"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+
+              <VehicleStudioImage
+                src={currentItem.url}
+                fallbackSrc={vehicle.image}
+                alt={`${vehicle.name} — ${currentItem.label}`}
+                loading="eager"
+                className="w-full max-w-4xl h-full max-h-[70vh] rounded-2xl p-6 sm:p-10"
+              />
+
+              {gallery.length > 1 && (
+                <button
+                  type="button"
+                  aria-label="Next image"
+                  onClick={goNext}
+                  className="absolute right-4 sm:right-8 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#111317] hover:bg-[#D6B46C] text-[#F4F2ED] hover:text-[#07080A] border border-[#262A33] flex items-center justify-center transition-colors"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+
+            {/* Thumbnail Strip */}
+            {gallery.length > 1 && (
+              <div
+                className="flex items-center justify-center gap-3 px-4 pb-6 overflow-x-auto"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {gallery.map((item, idx) => (
+                  <button
+                    key={item.url}
+                    type="button"
+                    onClick={() => setActiveIdx(idx)}
+                    className={`shrink-0 w-24 h-16 rounded-xl overflow-hidden border transition-all bg-[#111317] p-1.5 ${
+                      idx === safeIdx
+                        ? 'border-[#D6B46C] scale-105'
+                        : 'border-[#262A33] opacity-60 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={item.url}
+                      alt={item.label}
+                      className="w-full h-full object-contain rounded"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }

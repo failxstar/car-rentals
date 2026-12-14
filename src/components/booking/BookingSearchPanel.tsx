@@ -62,7 +62,7 @@ export function BookingSearchPanel({
   return (
     <div
       id="booking-search"
-      className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-10 sm:-mt-16"
+      className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 lg:-mt-16"
     >
       <div className="surface-glass rounded-2xl border border-[#262A33] shadow-[0_24px_64px_rgba(0,0,0,0.75)] p-5 sm:p-7">
         {/* Top bar: Rental type quick tabs & live trip duration */}

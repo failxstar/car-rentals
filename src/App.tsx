@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { EnquiryModal } from './components/booking/EnquiryModal';
 import { Footer } from './components/layout/Footer';
+import { MobileStickyBar } from './components/layout/MobileStickyBar';
 import { Navbar } from './components/layout/Navbar';
 import { BookingProvider } from './context/BookingContext';
 import { ContactPage } from './pages/ContactPage';
@@ -42,6 +43,7 @@ export function App() {
             </Routes>
           </div>
           <Footer />
+          <MobileStickyBar />
           <EnquiryModal />
         </div>
       </BookingProvider>

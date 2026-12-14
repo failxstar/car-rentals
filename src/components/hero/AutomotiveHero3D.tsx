@@ -1,7 +1,8 @@
 import React, { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, MeshReflectorMaterial } from '@react-three/drei';
+import { Environment, Lightformer, MeshReflectorMaterial, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
+import { SITE_CONFIG } from '../../config/site';
 
 interface Hero3DProps {
   scrollProgress: number;
@@ -295,6 +296,47 @@ function StudioCameraRig({
   return null;
 }
 
+/**
+ * Optional external .glb showroom vehicle loader for production launch.
+ * Automatically centers, scales to ~4.4m wheelbase footprint, and rests on y = 0.
+ */
+function GLBVehicleModel({ url }: { url: string }) {
+  const { scene } = useGLTF(url);
+
+  const normalizedScene = useMemo(() => {
+    const clone = scene.clone(true);
+    clone.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+
+    const box = new THREE.Box3().setFromObject(clone);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    const maxAxis = Math.max(size.x, size.y, size.z) || 1;
+    const scale = 4.5 / maxAxis;
+    clone.scale.setScalar(scale);
+
+    // Recompute bounds after scaling so tires rest cleanly at y = -0.09
+    const scaledBox = new THREE.Box3().setFromObject(clone);
+    const scaledCenter = new THREE.Vector3();
+    scaledBox.getCenter(scaledCenter);
+
+    clone.position.x -= scaledCenter.x;
+    clone.position.z -= scaledCenter.z;
+    clone.position.y -= scaledBox.min.y + 0.09;
+
+    return clone;
+  }, [scene]);
+
+  return <primitive object={normalizedScene} />;
+}
+
 function ShowroomScene({ scrollProgress, reducedMotion }: Hero3DProps) {
   const lightStripRef = useRef<THREE.Mesh>(null);
 
@@ -409,7 +451,15 @@ function ShowroomScene({ scrollProgress, reducedMotion }: Hero3DProps) {
         />
       </mesh>
 
-      <SculptedGTCoupe scrollProgress={scrollProgress} />
+      {SITE_CONFIG.heroModelUrl ? (
+        <WebGLErrorBoundary fallback={<SculptedGTCoupe scrollProgress={scrollProgress} />}>
+          <Suspense fallback={<SculptedGTCoupe scrollProgress={scrollProgress} />}>
+            <GLBVehicleModel url={SITE_CONFIG.heroModelUrl} />
+          </Suspense>
+        </WebGLErrorBoundary>
+      ) : (
+        <SculptedGTCoupe scrollProgress={scrollProgress} />
+      )}
     </>
   );
 }

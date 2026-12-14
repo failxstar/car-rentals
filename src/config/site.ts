@@ -2,6 +2,8 @@ import { ServiceOffering } from '../types/rental';
 
 export interface SiteConfig {
   isDemoMode: boolean;
+  /** Optional path to a Draco-compressed .glb showroom vehicle (e.g. '/models/hero-car.glb') */
+  heroModelUrl?: string;
   brand: {
     name: string;
     tagline: string;
@@ -34,6 +36,7 @@ export interface SiteConfig {
 
 export const SITE_CONFIG: SiteConfig = {
   isDemoMode: true,
+  heroModelUrl: undefined,
   brand: {
     name: 'AURELIA DRIVE',
     tagline: 'Executive & Self-Drive Mobility',

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { VehicleStudioImage } from '../fleet/VehicleStudioImage';
 import { Check, Copy, MessageCircle, Send, ShieldCheck, X } from 'lucide-react';
 import { SITE_CONFIG } from '../../config/site';
 import { useBooking } from '../../context/BookingContext';
@@ -130,10 +131,11 @@ export function EnquiryModal() {
               {/* Selected vehicle summary */}
               {enquiryVehicle && (
                 <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-xl bg-[#0B0C0F] border border-[#262A33]">
-                  <img
+                  <VehicleStudioImage
                     src={enquiryVehicle.image}
                     alt={enquiryVehicle.name}
-                    className="w-36 h-24 object-contain rounded-lg bg-[#15181F] p-2 shrink-0"
+                    className="w-40 h-24 rounded-lg shrink-0 p-2"
+                    loading="eager"
                   />
                   <div className="flex-1 text-center sm:text-left">
                     <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
